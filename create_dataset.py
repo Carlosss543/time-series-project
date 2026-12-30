@@ -1,98 +1,3 @@
-# import numpy as np
-# import pandas as pd
-# from pathlib import Path
-
-# DATA_DIR = Path("./physionet_2012/set-a")
-# OUTCOMES_FILE = Path("./physionet_2012/Outcomes-a.txt")
-
-# FEATURES = [
-#     "ALP", "ALT", "AST", "Albumin", "BUN", "Bilirubin",
-#     "Cholesterol", "Creatinine", "DiasABP", "FiO2",
-#     "GCS", "Glucose", "HCO3", "HCT", "HR", "K",
-#     "Lactate", "MAP", "Mg", "Na", "PaCO2", "PaO2",
-#     "Platelets", "RespRate", "SaO2", "SysABP", "Temp",
-#     "TroponinI", "TroponinT", "Urine", "WBC", "Weight", "pH"
-# ]
-
-# ALIASES = {
-#     "NIDiasABP": "DiasABP",
-#     "NIMAP": "MAP",
-#     "NISysABP": "SysABP"
-# }
-
-# INVASIVE = {"DiasABP", "MAP", "SysABP"}
-
-# outcomes = pd.read_csv(OUTCOMES_FILE).set_index("RecordID")
-
-# def compute_delta(t, m):
-#     delta = np.zeros_like(m)
-#     for i in range(1, len(t)):
-#         delta[i] = t[i] - t[i-1] + (1 - m[i-1]) * delta[i-1]
-#     return delta
-
-# sequences, masks, timestamps, deltas = [], [], [], []
-# labels, patient_ids = [], []
-
-# for file in sorted(DATA_DIR.glob("*.txt")):
-#     patient_id = int(file.stem)
-#     df = pd.read_csv(file)
-
-#     df["Time"] = pd.to_timedelta(df["Time"].astype(str) + ":00").dt.total_seconds() / 3600
-
-#     df["Value"] = pd.to_numeric(df["Value"], errors="coerce")
-#     df = df[df["Value"] != -1].dropna(subset=["Time", "Value"]) # consider the -1 as missing values
-#     df = df.dropna(subset=["Time", "Value"]) # remove the lines where time or value are missing
-
-#     df["OriginalParameter"] = df["Parameter"]
-#     df["Parameter"] = df["Parameter"].replace(ALIASES)
-#     df = df[df["Parameter"].isin(FEATURES)]
-
-#     # Prefer invasive BP measurements when both exist
-#     bp = df[df["Parameter"].isin(INVASIVE)]
-#     non_bp = df[~df["Parameter"].isin(INVASIVE)]
-#     selected_bp = []
-#     for (_, feature), group in bp.groupby(["Time", "Parameter"]):
-#         invasive = group[group["OriginalParameter"] == feature]
-#         selected_bp.append(invasive if not invasive.empty else group)
-#     df = pd.concat([non_bp] + selected_bp)
-
-#     df = df.groupby(["Time", "Parameter"], as_index=False)["Value"].mean() # if there are multiple measurements for a single time and parameter, we take the mean
-
-#     X = df.pivot(index="Time", columns="Parameter", values="Value").reindex(columns=FEATURES).sort_index() # convert to matrix form
-
-#     sequences.append(X.to_numpy(dtype=np.float32))
-#     masks.append(X.notna().to_numpy(dtype=np.float32))
-#     timestamps.append(X.index.to_numpy(dtype=np.float32))
-
-#     labels.append(outcomes.loc[patient_id, "In-hospital_death"])
-#     patient_ids.append(patient_id)
-
-# lengths = np.array([len(x) for x in sequences])
-# N, D = len(sequences), len(FEATURES)
-# max_T = lengths.max()
-
-# X = np.full((N, max_T, D), np.nan, dtype=np.float32)
-# M = np.zeros((N, max_T, D), dtype=np.float32)
-# T = np.full((N, max_T), np.nan, dtype=np.float32)
-
-# for i, (x, m, t) in enumerate(zip(sequences, masks, timestamps)):
-#     n = len(x)
-#     X[i, :n] = x
-#     M[i, :n] = m
-#     T[i, :n] = t
-
-# y = np.asarray(labels, dtype=np.int64)
-# patient_ids = np.asarray(patient_ids)
-
-# patient_missing = np.stack([1 - m.mean(axis=0) for m in masks])
-# missing_rates = patient_missing.mean(axis=0)
-
-
-
-
-
-
-
 from pathlib import Path
 import pandas as pd
 import numpy as np
@@ -137,7 +42,7 @@ for file in sorted(set_dir.glob("*.txt")):
     sofa = outcomes.loc[patient_id, "SOFA"]
 
     mortality_task.append(in_hostpital_mortality)
-    all_tasks.append([in_hostpital_mortality, los_less_than_three, saps_i, sofa])
+    all_tasks.append([in_hostpital_mortality, los_less_than_three, saps_i, sofa]) # A CORRIGER
 
     # create the time serie, the mask and the deltas
     df = pd.read_csv(file)
@@ -178,6 +83,8 @@ for i in range(N):
     M[i, :T, :] = masks[i]
     Delta[i, :T, :] = deltas[i]
 
+lengths = torch.tensor([x.shape[0] for x in time_series], dtype=torch.long)
+
 mortality_task = torch.tensor(mortality_task, dtype=torch.float32)
 
 dataset = {
@@ -185,6 +92,8 @@ dataset = {
     "M": M,
     "Delta": Delta,
     "mortality_task": mortality_task,
+    "features": features,
+    "lengths": lengths,
 }
 
 torch.save(dataset, "./physionet_2012/physionet_filtered.pt")
