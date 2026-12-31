@@ -31,7 +31,13 @@ class GRUD(nn.Module):
         # Hidden state decay
         self.gamma_h = nn.Linear(input_dim, h_dim)
 
-        self.output_proj = nn.Linear(h_dim, output_dim)
+        self.rnn_dropout = nn.Dropout(0.3)
+
+        self.output_proj = nn.Sequential(
+            nn.BatchNorm1d(h_dim),
+            nn.Dropout(0.5),
+            nn.Linear(h_dim, output_dim)
+        )
 
 
     def forward(self, x, m, delta, x_mean, lengths):
@@ -39,6 +45,11 @@ class GRUD(nn.Module):
 
         h = torch.zeros(B, self.h_dim, device=x.device)
         x_prev = x_mean.unsqueeze(0).expand(B, -1)
+
+        # one mask per sequence, reused at every time step
+        drop_x = self.rnn_dropout(torch.ones(B, C, device=x.device))
+        drop_h = self.rnn_dropout(torch.ones(B, self.h_dim, device=x.device))
+        drop_m = self.rnn_dropout(torch.ones(B, C, device=x.device))
 
         for t in range(T):
             h_last = h
@@ -57,9 +68,14 @@ class GRUD(nn.Module):
 
             x_prev = torch.where(m_t.bool(), x_t, x_prev)
 
-            z = self.update_gate(torch.concat((x_t, h, m_t), dim=-1))
-            r = self.reset_gate(torch.concat((x_t, h, m_t), dim=-1))
-            h_new = self.new_h(torch.concat((x_t, r*h, m_t), dim=-1))
+            # dropout
+            x_d = x_t * drop_x
+            h_d = h * drop_h
+            m_d = m_t * drop_m
+
+            z = self.update_gate(torch.concat((x_d, h_d, m_d), dim=-1))
+            r = self.reset_gate(torch.concat((x_d, h_d, m_d), dim=-1))
+            h_new = self.new_h(torch.concat((x_d, r*h_d, m_d), dim=-1))
 
             h = (1-z) * h + z * h_new
 

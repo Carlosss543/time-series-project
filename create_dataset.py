@@ -37,7 +37,7 @@ for file in sorted(set_dir.glob("*.txt")):
     # create the labels
     patient_id = int(file.stem)
     in_hostpital_mortality = outcomes.loc[patient_id, "In-hospital_death"]
-    los_less_than_three = outcomes.loc[patient_id, "Length_of_stay"] < 3
+    los_less_than_three = 0 < outcomes.loc[patient_id, "Length_of_stay"] < 3
     saps_i = outcomes.loc[patient_id, "SAPS-I"]
     sofa = outcomes.loc[patient_id, "SOFA"]
 

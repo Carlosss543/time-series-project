@@ -4,3 +4,5 @@ physionet_2012/physionet_filtered.pt
 # macOS
 .DS_Store
 **/.DS_Store
+
+temp.py
